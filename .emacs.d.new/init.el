@@ -198,7 +198,7 @@
 
     (evil-define-key 'normal 'global (kbd "--") 'dired-jump)
     (evil-define-key 'normal 'global (kbd "-d")
-      (lambda () (interactive) (dired "~/Documents/dev")))
+      (lambda () (interactive) (dired "~/dev")))
     (evil-define-key 'normal 'global (kbd "-h")
       (lambda () (interactive) (dired "~")))
     (evil-define-key 'normal 'global (kbd "-o")
@@ -212,6 +212,47 @@
       ;; 'h' goes up a directory and kills the current buffer
       ;; We use a lambda to ensure the "up" movement also replaces the buffer
       (kbd "h") (lambda () (interactive) (find-alternate-file "..")))))
+
+;; TRAMP
+(use-package tramp
+  :ensure nil
+  :config
+  (setq tramp-default-method "ssh"
+        tramp-verbose 1                          ; less logging = faster
+        remote-file-name-inhibit-locks t         ; no .#lock files on remote
+        remote-file-name-inhibit-auto-save-visited t
+        tramp-use-scp-direct-remote-copying t
+        tramp-copy-size-limit (* 1024 1024))     ; >1MB uses scp instead of inline
+  ;; Faster async processes (magit, compile, etc.) over ssh
+  (connection-local-set-profile-variables
+   'my/remote-direct-async '((tramp-direct-async-process . t)))
+  (connection-local-set-profiles
+   '(:application tramp :protocol "ssh") 'my/remote-direct-async))
+
+(defun my/ssh-config-hosts ()
+  "Return non-wildcard Host entries from ~/.ssh/config."
+  (with-temp-buffer
+    (insert-file-contents "~/.ssh/config")
+    (let (hosts)
+      (while (re-search-forward "^Host[ \t]+\\(.+\\)$" nil t)
+        (dolist (h (split-string (match-string 1)))
+          (unless (string-match-p "[*?]\\|git" h) (push h hosts))))
+      (nreverse hosts))))
+
+(defun my/tramp-dired (host)
+  "Open dired on HOST's home directory via TRAMP."
+  (interactive (list (completing-read "Remote host: " (my/ssh-config-hosts))))
+  (dired (format "/ssh:%s:~/" host)))
+
+(with-eval-after-load 'evil
+  ;; Uppercase = same as the lowercase binding, but on the desktop (@home)
+  (evil-define-key 'normal 'global (kbd "-H")
+    (lambda () (interactive) (my/tramp-dired "home")))
+  (evil-define-key 'normal 'global (kbd "-D")
+    (lambda () (interactive) (dired "/ssh:home:~/dev")))
+  (evil-define-key 'normal 'global (kbd "-O")
+    (lambda () (interactive) (dired "/ssh:home:~/Documents/org")))
+  (evil-define-key 'normal 'global (kbd "-R") #'my/tramp-dired))
 
 ;; todos
 (use-package hl-todo
