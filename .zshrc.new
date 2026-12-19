@@ -112,6 +112,27 @@ video() { mpv "$@" & disown }
 img()   { nsxiv "$@" & disown }
 pdf()   { zathura "$@" & disown }
 
+# ---- tmux ----
+# t: go to the "main" tmux session, creating it if needed (t <name> for another).
+# Inside tmux it switches session instead of starting tmux inside tmux.
+t() {
+    local s=${1:-main}
+    if [[ -n $TMUX ]]; then
+        tmux has-session -t "=$s" 2>/dev/null || tmux new-session -d -s "$s"
+        tmux switch-client -t "=$s"
+    else
+        tmux new-session -A -s "$s"
+    fi
+}
+# Over SSH, attach to "main" automatically; detaching (M-d) also ends the SSH
+# login. Skipped when the terminal you ssh'd from is already inside tmux (its
+# TERM arrives as tmux-256color), so tmux doesn't run inside tmux, and when
+# NOTMUX is set: ssh -t host 'NOTMUX=1 zsh' for a plain shell.
+if [[ -n $SSH_TTY && -z $TMUX && -z $NOTMUX && $TERM != tmux* && $TERM != screen* ]] \
+    && (( $+commands[tmux] )); then
+    tmux new-session -A -s main && exit
+fi
+
 export PATH=~/.config/emacs/bin:~/.local/bin/:$PATH
 
 # >>> conda initialize >>>
